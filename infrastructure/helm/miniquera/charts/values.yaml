@@ -1,0 +1,322 @@
+# Default values for mini-quera
+# This is a YAML-formatted file.
+
+# Global settings
+global:
+  imageRegistry: ""
+  imagePullSecrets: []
+  storageClass: ""
+
+# Replica counts
+replicaCount:
+  app: 3
+  celery: 2
+  judgeWorker: 3
+
+# Image configuration
+image:
+  app:
+    repository: miniquera-app
+    pullPolicy: Always
+    tag: "latest"
+  judgeWorker:
+    repository: miniquera-judge-worker
+    pullPolicy: Always
+    tag: "latest"
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Service Account
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+# Pod annotations and labels
+podAnnotations: {}
+podLabels: {}
+
+# Pod security context
+podSecurityContext: {}
+
+# Security context
+securityContext: {}
+
+# Django Application Service
+service:
+  app:
+    type: ClusterIP
+    port: 80
+    targetPort: 8000
+    annotations: {}
+
+# Ingress configuration
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+  hosts:
+    - host: miniquera.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: miniquera-tls
+      hosts:
+        - miniquera.example.com
+
+# Resource limits and requests
+resources:
+  app:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  celery:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+  judgeWorker:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+
+# Autoscaling configuration
+autoscaling:
+  app:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+  celery:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 70
+  judgeWorker:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 30
+    targetCPUUtilizationPercentage: 60
+
+# Node selector
+nodeSelector: {}
+
+# Tolerations
+tolerations: []
+
+# Affinity
+affinity: {}
+
+# Pod Disruption Budget
+pdb:
+  app:
+    enabled: true
+    minAvailable: 2
+  celery:
+    enabled: true
+    minAvailable: 1
+  judgeWorker:
+    enabled: true
+    minAvailable: 2
+
+# Database configuration
+database:
+  type: external  # external or postgresql
+  host: ""
+  port: 5432
+  name: "miniquera"
+  username: "miniquera_admin"
+  password: ""
+  existingSecret: ""
+  existingSecretPasswordKey: "password"
+  
+  # Embedded PostgreSQL (for development)
+  postgresql:
+    enabled: false
+    auth:
+      postgresPassword: ""
+      username: "miniquera"
+      password: ""
+      database: "miniquera"
+    primary:
+      persistence:
+        enabled: true
+        size: 10Gi
+
+# Redis configuration
+redis:
+  enabled: false
+  auth:
+    enabled: true
+    password: ""
+  master:
+    persistence:
+      enabled: true
+      size: 5Gi
+
+# RabbitMQ configuration
+rabbitmq:
+  enabled: true
+  auth:
+    username: "rabbitmq_user"
+    password: ""
+    existingSecret: ""
+  persistence:
+    enabled: true
+    size: 10Gi
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+
+# Celery configuration
+celery:
+  brokerUrl: ""
+  resultBackend: "rpc://"
+  workerConcurrency: 4
+  workerPool: "gevent"
+  workerMaxTasksPerChild: 1000
+  beat:
+    enabled: true
+
+# Judge configuration
+judge:
+  timeout: 30
+  memoryLimit: 256
+  maxSubmissionSize: 10485760
+  dockerEnabled: true
+
+# Django settings
+django:
+  secretKey: ""
+  existingSecret: ""
+  allowedHosts: "*"
+  debug: false
+  environment: "production"
+  languageCode: "en-us"
+  timeZone: "UTC"
+  email:
+    backend: "django.core.mail.backends.smtp.EmailBackend"
+    host: ""
+    port: 587
+    useTls: true
+    hostUser: ""
+    hostPassword: ""
+    defaultFrom: "noreply@mini.quera.dwin.codes"
+
+# JWT settings
+jwt:
+  accessTokenLifetime: 6000
+  refreshTokenLifetime: 10080
+  secretKey: ""
+
+# Static and Media files
+static:
+  url: "/static/"
+  root: "/app/staticfiles"
+  storage:
+    type: local  # local or s3
+    s3:
+      bucketName: ""
+      region: ""
+      accessKeyId: ""
+      secretAccessKey: ""
+
+media:
+  url: "/media/"
+  root: "/app/media"
+  storage:
+    type: local  # local or s3
+    s3:
+      bucketName: ""
+      region: ""
+      accessKeyId: ""
+      secretAccessKey: ""
+  persistence:
+    enabled: true
+    size: 50Gi
+    storageClass: ""
+
+# Logging configuration
+logging:
+  level: "INFO"
+  format: "json"
+
+# Monitoring configuration
+monitoring:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+  prometheusRules:
+    enabled: true
+
+# Security settings
+security:
+  secureBrowserXssFilter: true
+  secureContentTypeNosniff: true
+  xFrameOptions: "DENY"
+  csrfCookieSecure: true
+  sessionCookieSecure: true
+
+# Rate limiting
+rateLimit:
+  enabled: true
+  apiRateLimit: "100/hour"
+  submissionRateLimit: "20/hour"
+
+# Feature flags
+features:
+  plagiarismDetection: true
+  contests: true
+  lms: true
+
+# Volume mounts
+volumes:
+  submissionFiles:
+    enabled: true
+    size: 50Gi
+    storageClass: ""
+    accessMode: ReadWriteMany
+
+# Init containers
+initContainers:
+  waitForDatabase:
+    enabled: true
+  waitForRabbitmq:
+    enabled: true
+
+# Health checks
+healthCheck:
+  liveness:
+    path: /health/
+    initialDelaySeconds: 30
+    periodSeconds: 30
+    timeoutSeconds: 10
+    failureThreshold: 3
+  readiness:
+    path: /ready/
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3

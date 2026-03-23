@@ -1,0 +1,122 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "miniquera.fullname" . }}-celery
+  labels:
+    {{- include "miniquera.labels" . | nindent 4 }}
+    app.kubernetes.io/component: celery-worker
+spec:
+  {{- if not .Values.autoscaling.celery.enabled }}
+  replicas: {{ .Values.replicaCount.celery }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "miniquera.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: celery-worker
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
+      labels:
+        {{- include "miniquera.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: celery-worker
+    spec:
+      serviceAccountName: {{ include "miniquera.serviceAccountName" . }}
+      containers:
+        - name: celery-worker
+          image: "{{ .Values.image.app.repository }}:{{ .Values.image.app.tag }}"
+          imagePullPolicy: {{ .Values.image.app.pullPolicy }}
+          command:
+            - /bin/sh
+            - -c
+          args:
+            - |
+              celery -A core worker -l info \
+                --concurrency={{ .Values.celery.workerConcurrency }} \
+                --pool={{ .Values.celery.workerPool }} \
+                --prefetch-multiplier=1 \
+                --max-tasks-per-child={{ .Values.celery.workerMaxTasksPerChild }}
+          env:
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "miniquera.fullname" . }}-secrets
+                  key: DATABASE_PASSWORD
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "miniquera.fullname" . }}-secrets
+                  key: RABBITMQ_PASSWORD
+          envFrom:
+            - configMapRef:
+                name: {{ include "miniquera.fullname" . }}-config
+          {{- with .Values.resources.celery }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          livenessProbe:
+            exec:
+              command:
+                - celery
+                - -A
+                - core
+                - inspect
+                - ping
+            initialDelaySeconds: 60
+            periodSeconds: 60
+            timeoutSeconds: 30
+            failureThreshold: 3
+---
+{{- if .Values.celery.beat.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "miniquera.fullname" . }}-celery-beat
+  labels:
+    {{- include "miniquera.labels" . | nindent 4 }}
+    app.kubernetes.io/component: celery-beat
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "miniquera.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: celery-beat
+  template:
+    metadata:
+      labels:
+        {{- include "miniquera.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: celery-beat
+    spec:
+      serviceAccountName: {{ include "miniquera.serviceAccountName" . }}
+      containers:
+        - name: celery-beat
+          image: "{{ .Values.image.app.repository }}:{{ .Values.image.app.tag }}"
+          imagePullPolicy: {{ .Values.image.app.pullPolicy }}
+          command:
+            - /bin/sh
+            - -c
+          args:
+            - celery -A core beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+          env:
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "miniquera.fullname" . }}-secrets
+                  key: DATABASE_PASSWORD
+          envFrom:
+            - configMapRef:
+                name: {{ include "miniquera.fullname" . }}-config
+          {{- with .Values.resources.celery }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

@@ -1,0 +1,83 @@
+---
+{{- if .Values.autoscaling.app.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "miniquera.fullname" . }}-app-hpa
+  labels:
+    {{- include "miniquera.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "miniquera.fullname" . }}-app
+  minReplicas: {{ .Values.autoscaling.app.minReplicas }}
+  maxReplicas: {{ .Values.autoscaling.app.maxReplicas }}
+  metrics:
+    {{- if .Values.autoscaling.app.targetCPUUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.autoscaling.app.targetCPUUtilizationPercentage }}
+    {{- end }}
+    {{- if .Values.autoscaling.app.targetMemoryUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.autoscaling.app.targetMemoryUtilizationPercentage }}
+    {{- end }}
+{{- end }}
+---
+{{- if .Values.autoscaling.celery.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "miniquera.fullname" . }}-celery-hpa
+  labels:
+    {{- include "miniquera.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "miniquera.fullname" . }}-celery
+  minReplicas: {{ .Values.autoscaling.celery.minReplicas }}
+  maxReplicas: {{ .Values.autoscaling.celery.maxReplicas }}
+  metrics:
+    {{- if .Values.autoscaling.celery.targetCPUUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.autoscaling.celery.targetCPUUtilizationPercentage }}
+    {{- end }}
+{{- end }}
+---
+{{- if .Values.autoscaling.judgeWorker.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "miniquera.fullname" . }}-judge-worker-hpa
+  labels:
+    {{- include "miniquera.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "miniquera.fullname" . }}-judge-worker
+  minReplicas: {{ .Values.autoscaling.judgeWorker.minReplicas }}
+  maxReplicas: {{ .Values.autoscaling.judgeWorker.maxReplicas }}
+  metrics:
+    {{- if .Values.autoscaling.judgeWorker.targetCPUUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.autoscaling.judgeWorker.targetCPUUtilizationPercentage }}
+    {{- end }}
+{{- end }}

@@ -1,0 +1,110 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "miniquera.fullname" . }}-judge-worker
+  labels:
+    {{- include "miniquera.labels" . | nindent 4 }}
+    app.kubernetes.io/component: judge-worker
+spec:
+  {{- if not .Values.autoscaling.judgeWorker.enabled }}
+  replicas: {{ .Values.replicaCount.judgeWorker }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "miniquera.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: judge-worker
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+      labels:
+        {{- include "miniquera.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: judge-worker
+    spec:
+      serviceAccountName: {{ include "miniquera.serviceAccountName" . }}
+      {{- if .Values.judge.dockerEnabled }}
+      hostPID: false
+      hostIPC: false
+      {{- end }}
+      containers:
+        - name: judge-worker
+          image: "{{ .Values.image.judgeWorker.repository }}:{{ .Values.image.judgeWorker.tag }}"
+          imagePullPolicy: {{ .Values.image.judgeWorker.pullPolicy }}
+          command:
+            - /bin/bash
+            - -c
+          args:
+            - |
+              echo "Starting Judge Worker..."
+              tail -f /dev/null
+          env:
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "miniquera.fullname" . }}-secrets
+                  key: DATABASE_PASSWORD
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "miniquera.fullname" . }}-secrets
+                  key: RABBITMQ_PASSWORD
+          envFrom:
+            - configMapRef:
+                name: {{ include "miniquera.fullname" . }}-config
+          {{- with .Values.resources.judgeWorker }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if .Values.judge.dockerEnabled }}
+          securityContext:
+            privileged: true
+            capabilities:
+              add:
+                - SYS_ADMIN
+                - NET_ADMIN
+          {{- end }}
+          volumeMounts:
+            {{- if .Values.judge.dockerEnabled }}
+            - name: docker-socket
+              mountPath: /var/run/docker.sock
+            {{- end }}
+            - name: submission-files
+              mountPath: /judge
+      volumes:
+        {{- if .Values.judge.dockerEnabled }}
+        - name: docker-socket
+          hostPath:
+            path: /var/run/docker.sock
+            type: Socket
+        {{- end }}
+        - name: submission-files
+          {{- if .Values.volumes.submissionFiles.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "miniquera.fullname" . }}-submissions-pvc
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+{{- if .Values.volumes.submissionFiles.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "miniquera.fullname" . }}-submissions-pvc
+  labels:
+    {{- include "miniquera.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteMany
+  {{- if .Values.volumes.submissionFiles.storageClass }}
+  storageClassName: {{ .Values.volumes.submissionFiles.storageClass }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.volumes.submissionFiles.size }}
+{{- end }}

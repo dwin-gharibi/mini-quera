@@ -1,0 +1,45 @@
+---
+{{- if .Values.pdb.app.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "miniquera.fullname" . }}-app-pdb
+  labels:
+    {{- include "miniquera.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.pdb.app.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "miniquera.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: web
+{{- end }}
+---
+{{- if .Values.pdb.celery.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "miniquera.fullname" . }}-celery-pdb
+  labels:
+    {{- include "miniquera.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.pdb.celery.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "miniquera.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: celery-worker
+{{- end }}
+---
+{{- if .Values.pdb.judgeWorker.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "miniquera.fullname" . }}-judge-worker-pdb
+  labels:
+    {{- include "miniquera.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.pdb.judgeWorker.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "miniquera.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: judge-worker
+{{- end }}

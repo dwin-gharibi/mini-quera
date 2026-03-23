@@ -1,0 +1,193 @@
+# Development values for mini-quera Helm chart
+
+# Replica counts (single replica for development)
+replicaCount:
+  app: 1
+  celery: 1
+  judgeWorker: 1
+
+# Image configuration
+image:
+  app:
+    repository: miniquera-app
+    pullPolicy: IfNotPresent
+    tag: "dev"
+  judgeWorker:
+    repository: miniquera-judge-worker
+    pullPolicy: IfNotPresent
+    tag: "dev"
+
+# Service configuration
+service:
+  app:
+    type: NodePort
+    port: 80
+    targetPort: 8000
+    nodePort: 30080
+
+# Ingress configuration
+ingress:
+  enabled: false
+
+# Resource limits (minimal for development)
+resources:
+  app:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  celery:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  judgeWorker:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+
+# Autoscaling disabled for development
+autoscaling:
+  app:
+    enabled: false
+  celery:
+    enabled: false
+  judgeWorker:
+    enabled: false
+
+# Pod Disruption Budget disabled
+pdb:
+  app:
+    enabled: false
+  celery:
+    enabled: false
+  judgeWorker:
+    enabled: false
+
+# Database configuration (embedded PostgreSQL)
+database:
+  type: postgresql
+  host: ""
+  port: 5432
+  name: "miniquera"
+  username: "miniquera"
+  password: "devpassword123"
+  postgresql:
+    enabled: true
+    auth:
+      postgresPassword: "postgrespassword"
+      username: "miniquera"
+      password: "devpassword123"
+      database: "miniquera"
+    primary:
+      persistence:
+        enabled: true
+        size: 5Gi
+
+# Redis configuration (embedded)
+redis:
+  enabled: true
+  auth:
+    enabled: true
+    password: "redispassword"
+  master:
+    persistence:
+      enabled: true
+      size: 2Gi
+
+# RabbitMQ configuration (embedded)
+rabbitmq:
+  enabled: true
+  auth:
+    username: "rabbitmq_user"
+    password: "rabbitmqpassword"
+  persistence:
+    enabled: true
+    size: 5Gi
+
+# Django settings
+django:
+  secretKey: "dev-secret-key-not-for-production-use"
+  allowedHosts: "*"
+  debug: true
+  environment: "development"
+  languageCode: "en-us"
+  timeZone: "UTC"
+  email:
+    backend: "django.core.mail.backends.console.EmailBackend"
+
+# JWT settings
+jwt:
+  accessTokenLifetime: 6000
+  refreshTokenLifetime: 10080
+
+# Static and Media files
+static:
+  url: "/static/"
+  root: "/app/staticfiles"
+  storage:
+    type: local
+
+media:
+  url: "/media/"
+  root: "/app/media"
+  storage:
+    type: local
+  persistence:
+    enabled: true
+    size: 10Gi
+
+# Judge configuration
+judge:
+  timeout: 30
+  memoryLimit: 256
+  maxSubmissionSize: 10485760
+  dockerEnabled: true
+
+# Logging
+logging:
+  level: "DEBUG"
+  format: "console"
+
+# Monitoring disabled for development
+monitoring:
+  enabled: false
+
+# Security settings (relaxed for development)
+security:
+  secureBrowserXssFilter: true
+  secureContentTypeNosniff: true
+  xFrameOptions: "DENY"
+  csrfCookieSecure: false
+  sessionCookieSecure: false
+
+# Rate limiting disabled for development
+rateLimit:
+  enabled: false
+
+# Feature flags
+features:
+  plagiarismDetection: true
+  contests: true
+  lms: true
+
+# Volume configuration
+volumes:
+  submissionFiles:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+
+# No node affinity for development
+affinity: {}
+
+# No tolerations for development
+tolerations: []

@@ -1,0 +1,240 @@
+# Production values for mini-quera Helm chart
+
+# Replica counts
+replicaCount:
+  app: 5
+  celery: 4
+  judgeWorker: 6
+
+# Image configuration
+image:
+  app:
+    repository: <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/miniquera-app
+    pullPolicy: Always
+    tag: "latest"
+  judgeWorker:
+    repository: <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/miniquera-judge-worker
+    pullPolicy: Always
+    tag: "latest"
+
+imagePullSecrets:
+  - name: ecr-registry-secret
+
+# Service configuration
+service:
+  app:
+    type: ClusterIP
+    port: 80
+    targetPort: 8000
+
+# Ingress configuration
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+  hosts:
+    - host: miniquera.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: miniquera-tls
+      hosts:
+        - miniquera.example.com
+
+# Resource limits
+resources:
+  app:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+  celery:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+  judgeWorker:
+    requests:
+      cpu: 1000m
+      memory: 2Gi
+    limits:
+      cpu: 4000m
+      memory: 8Gi
+
+# Autoscaling
+autoscaling:
+  app:
+    enabled: true
+    minReplicas: 5
+    maxReplicas: 15
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+  celery:
+    enabled: true
+    minReplicas: 4
+    maxReplicas: 30
+    targetCPUUtilizationPercentage: 70
+  judgeWorker:
+    enabled: true
+    minReplicas: 6
+    maxReplicas: 40
+    targetCPUUtilizationPercentage: 60
+
+# Pod Disruption Budget
+pdb:
+  app:
+    enabled: true
+    minAvailable: 3
+  celery:
+    enabled: true
+    minAvailable: 2
+  judgeWorker:
+    enabled: true
+    minAvailable: 3
+
+# Database configuration (external RDS)
+database:
+  type: external
+  host: "miniquera-db.xxxxx.us-east-1.rds.amazonaws.com"
+  port: 5432
+  name: "miniquera"
+  username: "miniquera_admin"
+  existingSecret: "miniquera-db-credentials"
+  existingSecretPasswordKey: "password"
+  postgresql:
+    enabled: false
+
+# Redis configuration (external ElastiCache)
+redis:
+  enabled: false
+  host: "miniquera-redis.xxxxx.cache.amazonaws.com"
+
+# RabbitMQ configuration (external or embedded)
+rabbitmq:
+  enabled: false
+  host: "miniquera-rabbitmq.mq.us-east-1.amazonaws.com"
+
+# Django settings
+django:
+  secretKey: ""  # Use existingSecret
+  existingSecret: "miniquera-secrets"
+  allowedHosts: "miniquera.example.com,www.miniquera.example.com"
+  debug: false
+  environment: "production"
+  languageCode: "en-us"
+  timeZone: "America/New_York"
+  email:
+    backend: "django.core.mail.backends.smtp.EmailBackend"
+    host: "smtp.sendgrid.net"
+    port: 587
+    useTls: true
+    hostUser: "apikey"
+    hostPassword: ""  # Use existingSecret
+    defaultFrom: "noreply@mini.quera.dwin.codes"
+
+# JWT settings
+jwt:
+  accessTokenLifetime: 6000
+  refreshTokenLifetime: 10080
+
+# Static and Media files (use S3 in production)
+static:
+  url: "/static/"
+  root: "/app/staticfiles"
+  storage:
+    type: s3
+    s3:
+      bucketName: "miniquera-static"
+      region: "us-east-1"
+
+media:
+  url: "/media/"
+  root: "/app/media"
+  storage:
+    type: s3
+    s3:
+      bucketName: "miniquera-media"
+      region: "us-east-1"
+  persistence:
+    enabled: false
+
+# Judge configuration
+judge:
+  timeout: 30
+  memoryLimit: 256
+  maxSubmissionSize: 10485760
+  dockerEnabled: true
+
+# Logging
+logging:
+  level: "WARNING"
+  format: "json"
+
+# Monitoring
+monitoring:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+  prometheusRules:
+    enabled: true
+
+# Security settings
+security:
+  secureBrowserXssFilter: true
+  secureContentTypeNosniff: true
+  xFrameOptions: "DENY"
+  csrfCookieSecure: true
+  sessionCookieSecure: true
+
+# Rate limiting
+rateLimit:
+  enabled: true
+  apiRateLimit: "100/hour"
+  submissionRateLimit: "20/hour"
+
+# Feature flags
+features:
+  plagiarismDetection: true
+  contests: true
+  lms: true
+
+# Volume configuration
+volumes:
+  submissionFiles:
+    enabled: true
+    size: 100Gi
+    storageClass: "efs-sc"
+    accessMode: ReadWriteMany
+
+# Node affinity for judge workers
+affinity:
+  judgeWorker:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+              - key: workload-type
+                operator: In
+                values:
+                  - judge
+
+# Tolerations
+tolerations:
+  - key: "dedicated"
+    operator: "Equal"
+    value: "judge"
+    effect: "NoSchedule"

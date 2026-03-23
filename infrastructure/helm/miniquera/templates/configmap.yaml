@@ -1,0 +1,54 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "miniquera.fullname" . }}-config
+  labels:
+    {{- include "miniquera.labels" . | nindent 4 }}
+data:
+  DJANGO_SETTINGS_MODULE: "mini_quera.settings"
+  DJANGO_ENV: {{ .Values.django.environment | quote }}
+  DEBUG: {{ .Values.django.debug | quote }}
+  ALLOWED_HOSTS: {{ .Values.django.allowedHosts | quote }}
+  
+  DATABASE_HOST: {{ include "miniquera.databaseHost" . }}
+  DATABASE_PORT: {{ .Values.database.port | quote }}
+  DATABASE_NAME: {{ .Values.database.name | quote }}
+  DATABASE_USER: {{ .Values.database.username | quote }}
+  
+  CELERY_BROKER_URL: {{ .Values.celery.brokerUrl | default (printf "amqp://%s:%s@%s:5672//" .Values.rabbitmq.auth.username (include "miniquera.rabbitmqPassword" .) (include "miniquera.rabbitmqHost" .)) | quote }}
+  CELERY_RESULT_BACKEND: {{ .Values.celery.resultBackend | quote }}
+  CELERY_WORKER_CONCURRENCY: {{ .Values.celery.workerConcurrency | quote }}
+  CELERY_WORKER_POOL: {{ .Values.celery.workerPool | quote }}
+  CELERY_WORKER_MAX_TASKS_PER_CHILD: {{ .Values.celery.workerMaxTasksPerChild | quote }}
+  
+  JUDGE_TIMEOUT: {{ .Values.judge.timeout | quote }}
+  JUDGE_MEMORY_LIMIT: {{ .Values.judge.memoryLimit | quote }}
+  MAX_SUBMISSION_SIZE: {{ .Values.judge.maxSubmissionSize | quote }}
+  
+  LANGUAGE_CODE: {{ .Values.django.languageCode | quote }}
+  TIME_ZONE: {{ .Values.django.timeZone | quote }}
+  
+  STATIC_URL: {{ .Values.static.url | quote }}
+  STATIC_ROOT: {{ .Values.static.root | quote }}
+  MEDIA_URL: {{ .Values.media.url | quote }}
+  MEDIA_ROOT: {{ .Values.media.root | quote }}
+  
+  LOG_LEVEL: {{ .Values.logging.level | quote }}
+  LOG_FORMAT: {{ .Values.logging.format | quote }}
+  
+  ENABLE_PLAGIARISM_DETECTION: {{ .Values.features.plagiarismDetection | quote }}
+  ENABLE_CONTESTS: {{ .Values.features.contests | quote }}
+  ENABLE_LMS: {{ .Values.features.lms | quote }}
+  
+  API_RATE_LIMIT: {{ .Values.rateLimit.apiRateLimit | quote }}
+  SUBMISSION_RATE_LIMIT: {{ .Values.rateLimit.submissionRateLimit | quote }}
+  
+  SECURE_BROWSER_XSS_FILTER: {{ .Values.security.secureBrowserXssFilter | quote }}
+  SECURE_CONTENT_TYPE_NOSNIFF: {{ .Values.security.secureContentTypeNosniff | quote }}
+  X_FRAME_OPTIONS: {{ .Values.security.xFrameOptions | quote }}
+  CSRF_COOKIE_SECURE: {{ .Values.security.csrfCookieSecure | quote }}
+  SESSION_COOKIE_SECURE: {{ .Values.security.sessionCookieSecure | quote }}
+  
+  JWT_ACCESS_TOKEN_LIFETIME: {{ .Values.jwt.accessTokenLifetime | quote }}
+  JWT_REFRESH_TOKEN_LIFETIME: {{ .Values.jwt.refreshTokenLifetime | quote }}
