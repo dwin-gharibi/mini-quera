@@ -1,0 +1,112 @@
+name: Deploy to Staging
+
+on:
+  push:
+    branches: [develop]
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}
+  IMAGE_TAG: ${{ github.sha }}
+  KUBERNETES_NAMESPACE: miniquera-staging
+
+jobs:
+  deploy:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    environment: staging
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push Django app image
+        id: build-app
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.ECR_REGISTRY }}/miniquera-app:${{ env.IMAGE_TAG }}
+            ${{ env.ECR_REGISTRY }}/miniquera-app:staging
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push Judge Worker image
+        id: build-judge
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./judge-worker.Dockerfile
+          push: true
+          tags: |
+            ${{ env.ECR_REGISTRY }}/miniquera-judge-worker:${{ env.IMAGE_TAG }}
+            ${{ env.ECR_REGISTRY }}/miniquera-judge-worker:staging
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28.0'
+
+      - name: Configure kubectl
+        run: aws eks update-kubeconfig --name miniquera-eks-staging --region ${{ env.AWS_REGION }}
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: 'v3.13.0'
+
+      - name: Deploy with Helm
+        run: |
+          helm upgrade --install miniquera ./infrastructure/helm/miniquera \
+            --namespace ${{ env.KUBERNETES_NAMESPACE }} \
+            --create-namespace \
+            --set image.app.repository=${{ env.ECR_REGISTRY }}/miniquera-app \
+            --set image.app.tag=${{ env.IMAGE_TAG }} \
+            --set image.judgeWorker.repository=${{ env.ECR_REGISTRY }}/miniquera-judge-worker \
+            --set image.judgeWorker.tag=${{ env.IMAGE_TAG }} \
+            --set django.debug=true \
+            --set django.environment=staging \
+            --set replicaCount.app=2 \
+            --set replicaCount.celery=1 \
+            --set replicaCount.judgeWorker=2 \
+            -f infrastructure/helm/miniquera/values-staging.yaml \
+            --wait --timeout 10m
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/miniquera-app -n ${{ env.KUBERNETES_NAMESPACE }}
+          kubectl rollout status deployment/miniquera-celery -n ${{ env.KUBERNETES_NAMESPACE }}
+          kubectl rollout status deployment/miniquera-judge-worker -n ${{ env.KUBERNETES_NAMESPACE }}
+
+      - name: Run smoke tests
+        run: |
+          # Get the service endpoint
+          ENDPOINT=$(kubectl get svc miniquera-app -n ${{ env.KUBERNETES_NAMESPACE }} -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+          
+          # Health check
+          curl -f http://$ENDPOINT/health/ || exit 1
+          
+          # API check
+          curl -f http://$ENDPOINT/api/ || exit 1
+          
+          echo "Smoke tests passed!"
+
+      - name: Notify on failure
+        if: failure()
+        run: |
+          echo "Deployment to staging failed!"
+          # Add Slack/Teams notification here

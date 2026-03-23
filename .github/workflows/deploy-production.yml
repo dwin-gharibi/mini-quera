@@ -1,0 +1,166 @@
+name: Deploy to Production
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to deploy'
+        required: true
+        default: 'latest'
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}
+  IMAGE_TAG: ${{ github.event.release.tag_name || github.event.inputs.version }}
+  KUBERNETES_NAMESPACE: miniquera
+
+jobs:
+  pre-deployment-checks:
+    name: Pre-deployment Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Verify release version
+        run: |
+          if [[ ! "${{ env.IMAGE_TAG }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release version format. Expected vX.Y.Z"
+            exit 1
+          fi
+
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: pre-deployment-checks
+    environment: production
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push Django app image
+        id: build-app
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.ECR_REGISTRY }}/miniquera-app:${{ env.IMAGE_TAG }}
+            ${{ env.ECR_REGISTRY }}/miniquera-app:latest
+            ${{ env.ECR_REGISTRY }}/miniquera-app:prod
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push Judge Worker image
+        id: build-judge
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./judge-worker.Dockerfile
+          push: true
+          tags: |
+            ${{ env.ECR_REGISTRY }}/miniquera-judge-worker:${{ env.IMAGE_TAG }}
+            ${{ env.ECR_REGISTRY }}/miniquera-judge-worker:latest
+            ${{ env.ECR_REGISTRY }}/miniquera-judge-worker:prod
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28.0'
+
+      - name: Configure kubectl
+        run: aws eks update-kubeconfig --name miniquera-eks --region ${{ env.AWS_REGION }}
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: 'v3.13.0'
+
+      - name: Create database backup
+        run: |
+          aws rds create-db-snapshot \
+            --db-instance-identifier miniquera-db \
+            --db-snapshot-identifier miniquera-pre-deploy-$(date +%Y%m%d-%H%M%S)
+
+      - name: Deploy with Helm (Production)
+        run: |
+          helm upgrade --install miniquera ./infrastructure/helm/miniquera \
+            --namespace ${{ env.KUBERNETES_NAMESPACE }} \
+            --create-namespace \
+            --set image.app.repository=${{ env.ECR_REGISTRY }}/miniquera-app \
+            --set image.app.tag=${{ env.IMAGE_TAG }} \
+            --set image.judgeWorker.repository=${{ env.ECR_REGISTRY }}/miniquera-judge-worker \
+            --set image.judgeWorker.tag=${{ env.IMAGE_TAG }} \
+            --set django.debug=false \
+            --set django.environment=production \
+            --set ingress.hosts[0].host=miniquera.example.com \
+            --set ingress.tls[0].hosts[0]=miniquera.example.com \
+            --set ingress.tls[0].secretName=miniquera-tls \
+            -f infrastructure/helm/miniquera/values-production.yaml \
+            --wait --timeout 15m \
+            --atomic
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/miniquera-app -n ${{ env.KUBERNETES_NAMESPACE }} --timeout=10m
+          kubectl rollout status deployment/miniquera-celery -n ${{ env.KUBERNETES_NAMESPACE }} --timeout=10m
+          kubectl rollout status deployment/miniquera-judge-worker -n ${{ env.KUBERNETES_NAMESPACE }} --timeout=10m
+
+      - name: Run production health checks
+        run: |
+          # Wait for pods to be ready
+          sleep 30
+          
+          # Get the ingress endpoint
+          ENDPOINT=$(kubectl get ingress miniquera -n ${{ env.KUBERNETES_NAMESPACE }} -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+          
+          # Health check
+          curl -f https://$ENDPOINT/health/ || exit 1
+          
+          # API check
+          curl -f https://$ENDPOINT/api/ || exit 1
+          
+          # Admin page check
+          curl -f https://$ENDPOINT/admin/ || exit 1
+          
+          echo "Production health checks passed!"
+
+      - name: Run database migrations verification
+        run: |
+          kubectl exec -it deployment/miniquera-app -n ${{ env.KUBERNETES_NAMESPACE }} -- python manage.py showmigrations | grep -v "^\s*X" || true
+
+      - name: Notify success
+        if: success()
+        run: |
+          echo "Deployment to production successful!"
+          echo "Version: ${{ env.IMAGE_TAG }}"
+          # Add Slack/Teams notification here
+
+      - name: Notify failure
+        if: failure()
+        run: |
+          echo "Deployment to production failed!"
+          # Add Slack/Teams notification here
+          
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          echo "Initiating rollback..."
+          helm rollback miniquera -n ${{ env.KUBERNETES_NAMESPACE }}
+          echo "Rollback completed"
