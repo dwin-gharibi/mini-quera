@@ -1,0 +1,101 @@
+---
+# Services for mini-quera application
+
+# Django Application Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: miniquera-app
+  namespace: miniquera
+  labels:
+    app: miniquera-app
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8000"
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app: miniquera-app
+
+---
+# Celery Worker Service (for monitoring)
+apiVersion: v1
+kind: Service
+metadata:
+  name: miniquera-celery
+  namespace: miniquera
+  labels:
+    app: miniquera-celery
+spec:
+  type: ClusterIP
+  clusterIP: None  # Headless service
+  ports:
+    - name: metrics
+      port: 8000
+      targetPort: 8000
+      protocol: TCP
+  selector:
+    app: miniquera-celery
+
+---
+# Judge Worker Service (for monitoring)
+apiVersion: v1
+kind: Service
+metadata:
+  name: miniquera-judge-worker
+  namespace: miniquera
+  labels:
+    app: miniquera-judge-worker
+spec:
+  type: ClusterIP
+  clusterIP: None  # Headless service
+  ports:
+    - name: metrics
+      port: 9100
+      targetPort: 9100
+      protocol: TCP
+  selector:
+    app: miniquera-judge-worker
+
+---
+# RabbitMQ Service (already defined in rabbitmq-deployment.yml)
+# Included here for reference
+
+---
+# External Database Service (RDS)
+apiVersion: v1
+kind: Service
+metadata:
+  name: miniquera-db
+  namespace: miniquera
+  labels:
+    app: miniquera-db
+spec:
+  type: ExternalName
+  externalName: miniquera-db.rds.amazonaws.com  # Replace with actual RDS endpoint
+  ports:
+    - name: postgres
+      port: 5432
+      protocol: TCP
+
+---
+# External Redis Service (ElastiCache)
+apiVersion: v1
+kind: Service
+metadata:
+  name: miniquera-redis
+  namespace: miniquera
+  labels:
+    app: miniquera-redis
+spec:
+  type: ExternalName
+  externalName: miniquera-redis.cache.amazonaws.com  # Replace with actual ElastiCache endpoint
+  ports:
+    - name: redis
+      port: 6379
+      protocol: TCP

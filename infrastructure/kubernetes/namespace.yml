@@ -1,0 +1,12 @@
+---
+# Namespace for mini-quera application
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: miniquera
+  labels:
+    name: miniquera
+    environment: production
+  annotations:
+    description: "Namespace for mini-quera Online Judge System"

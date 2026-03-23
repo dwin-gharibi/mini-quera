@@ -1,0 +1,162 @@
+---
+# Judge Worker Deployment
+# This component runs submitted code in isolated containers
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: miniquera-judge-worker
+  namespace: miniquera
+  labels:
+    app: miniquera-judge-worker
+    component: judge
+    version: v1
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: miniquera-judge-worker
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app: miniquera-judge-worker
+        component: judge
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+    spec:
+      serviceAccountName: miniquera-service-account
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: miniquera-judge-worker
+                topologyKey: kubernetes.io/hostname
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: workload-type
+                    operator: In
+                    values:
+                      - judge
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: miniquera-judge-worker
+      containers:
+        - name: judge-worker
+          image: <ECR_REPO_URL>/miniquera-judge-worker:latest
+          imagePullPolicy: Always
+          command:
+            - /bin/bash
+            - -c
+          args:
+            - |
+              echo "Starting Judge Worker..."
+              # Keep container running for debugging
+              tail -f /dev/null
+          env:
+            - name: DJANGO_SETTINGS_MODULE
+              valueFrom:
+                configMapKeyRef:
+                  name: miniquera-config
+                  key: DJANGO_SETTINGS_MODULE
+            - name: DATABASE_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: miniquera-config
+                  key: DATABASE_HOST
+            - name: DATABASE_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: miniquera-config
+                  key: DATABASE_PORT
+            - name: DATABASE_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: miniquera-config
+                  key: DATABASE_NAME
+            - name: CELERY_BROKER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: miniquera-config
+                  key: CELERY_BROKER_URL
+            - name: JUDGE_TIMEOUT
+              valueFrom:
+                configMapKeyRef:
+                  name: miniquera-config
+                  key: JUDGE_TIMEOUT
+            - name: JUDGE_MEMORY_LIMIT
+              valueFrom:
+                configMapKeyRef:
+                  name: miniquera-config
+                  key: JUDGE_MEMORY_LIMIT
+          envFrom:
+            - secretRef:
+                name: miniquera-secrets
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "4Gi"
+              cpu: "2000m"
+          securityContext:
+            privileged: true  # Required for Docker-in-Docker
+            capabilities:
+              add:
+                - SYS_ADMIN
+                - NET_ADMIN
+          volumeMounts:
+            - name: docker-socket
+              mountPath: /var/run/docker.sock
+            - name: submission-files
+              mountPath: /judge
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: docker-socket
+          hostPath:
+            path: /var/run/docker.sock
+            type: Socket
+        - name: submission-files
+          persistentVolumeClaim:
+            claimName: miniquera-submissions-pvc
+        - name: tmp
+          emptyDir: {}
+      initContainers:
+        - name: wait-for-rabbitmq
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z rabbitmq 5672; do
+                echo "Waiting for RabbitMQ...";
+                sleep 2;
+              done;
+              echo "RabbitMQ is available!";
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "128Mi"
+              cpu: "100m"
+---
+# Node pool label for judge workers
+# Apply this label to nodes that should run judge workers:
+# kubectl label nodes <node-name> workload-type=judge

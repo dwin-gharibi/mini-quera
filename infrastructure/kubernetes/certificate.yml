@@ -1,0 +1,66 @@
+---
+# Certificate Manager for TLS certificates
+
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+  labels:
+    app: cert-manager
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: admin@mini.quera.dwin.codes
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - http01:
+          ingress:
+            class: nginx
+            podTemplate:
+              spec:
+                serviceAccountName: cert-manager-solver
+                nodeSelector:
+                  "kubernetes.io/os": linux
+
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+  labels:
+    app: cert-manager
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: admin@mini.quera.dwin.codes
+    privateKeySecretRef:
+      name: letsencrypt-staging-account-key
+    solvers:
+      - http01:
+          ingress:
+            class: nginx
+
+---
+# Certificate for mini-quera
+
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: miniquera-tls
+  namespace: miniquera
+  labels:
+    app: miniquera
+spec:
+  secretName: miniquera-tls
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  commonName: miniquera.example.com
+  dnsNames:
+    - miniquera.example.com
+    - www.miniquera.example.com
+    - api.miniquera.example.com
+  usages:
+    - server auth
+  renewBefore: 720h  # 30 days before expiration

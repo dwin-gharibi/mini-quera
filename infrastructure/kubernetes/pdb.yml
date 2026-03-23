@@ -1,0 +1,61 @@
+---
+# Pod Disruption Budgets for high availability
+
+# PDB for Django Application
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: miniquera-app-pdb
+  namespace: miniquera
+  labels:
+    app: miniquera-app
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: miniquera-app
+
+---
+# PDB for Celery Worker
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: miniquera-celery-pdb
+  namespace: miniquera
+  labels:
+    app: miniquera-celery
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: miniquera-celery
+
+---
+# PDB for Judge Worker
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: miniquera-judge-worker-pdb
+  namespace: miniquera
+  labels:
+    app: miniquera-judge-worker
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: miniquera-judge-worker
+
+---
+# PDB for RabbitMQ
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: rabbitmq-pdb
+  namespace: miniquera
+  labels:
+    app: rabbitmq
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: rabbitmq

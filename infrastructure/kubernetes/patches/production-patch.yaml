@@ -1,0 +1,66 @@
+---
+# Production patches for mini-quera
+
+# Patch for Django Application - Production settings
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: miniquera-app
+spec:
+  replicas: 5
+  template:
+    spec:
+      containers:
+        - name: miniquera-app
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "2Gi"
+              cpu: "2000m"
+          env:
+            - name: DEBUG
+              value: "False"
+            - name: DJANGO_ENV
+              value: "production"
+
+---
+# Patch for Celery Worker - Production settings
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: miniquera-celery
+spec:
+  replicas: 4
+  template:
+    spec:
+      containers:
+        - name: celery-worker
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "4Gi"
+              cpu: "2000m"
+
+---
+# Patch for Judge Worker - Production settings
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: miniquera-judge-worker
+spec:
+  replicas: 5
+  template:
+    spec:
+      containers:
+        - name: judge-worker
+          resources:
+            requests:
+              memory: "2Gi"
+              cpu: "1000m"
+            limits:
+              memory: "8Gi"
+              cpu: "4000m"

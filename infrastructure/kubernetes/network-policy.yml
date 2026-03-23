@@ -1,0 +1,175 @@
+---
+# Network Policies for mini-quera
+# Requires a CNI that supports NetworkPolicy (Calico, Cilium, etc.)
+
+# Default deny all ingress traffic
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: miniquera
+  labels:
+    app: miniquera
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+
+---
+# Allow ingress to Django app from Ingress Controller
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-app-ingress
+  namespace: miniquera
+  labels:
+    app: miniquera
+spec:
+  podSelector:
+    matchLabels:
+      app: miniquera-app
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - protocol: TCP
+          port: 8000
+
+---
+# Allow communication between app and Celery
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-app-to-celery
+  namespace: miniquera
+  labels:
+    app: miniquera
+spec:
+  podSelector:
+    matchLabels:
+      app: miniquera-celery
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: miniquera-app
+      ports:
+        - protocol: TCP
+          port: 8000
+
+---
+# Allow communication to RabbitMQ
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-rabbitmq-ingress
+  namespace: miniquera
+  labels:
+    app: miniquera
+spec:
+  podSelector:
+    matchLabels:
+      app: rabbitmq
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: miniquera-app
+        - podSelector:
+            matchLabels:
+              app: miniquera-celery
+        - podSelector:
+            matchLabels:
+              app: miniquera-judge-worker
+      ports:
+        - protocol: TCP
+          port: 5672
+        - protocol: TCP
+          port: 15672
+
+---
+# Allow Judge Worker to access Docker socket (node level)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-judge-worker-egress
+  namespace: miniquera
+  labels:
+    app: miniquera
+spec:
+  podSelector:
+    matchLabels:
+      app: miniquera-judge-worker
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: rabbitmq
+      ports:
+        - protocol: TCP
+          port: 5672
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 5432  # Database
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443  # External APIs
+
+---
+# Allow all egress for Django app
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-app-egress
+  namespace: miniquera
+  labels:
+    app: miniquera
+spec:
+  podSelector:
+    matchLabels:
+      app: miniquera-app
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: rabbitmq
+      ports:
+        - protocol: TCP
+          port: 5672
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 5432  # Database
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443  # External APIs
+        - protocol: TCP
+          port: 80   # HTTP

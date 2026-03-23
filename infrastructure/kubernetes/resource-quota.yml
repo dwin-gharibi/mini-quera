@@ -1,0 +1,65 @@
+---
+# Resource Quotas for mini-quera namespace
+
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: miniquera-quota
+  namespace: miniquera
+  labels:
+    app: miniquera
+spec:
+  hard:
+    # Compute resources
+    requests.cpu: "20"
+    requests.memory: "40Gi"
+    limits.cpu: "40"
+    limits.memory: "80Gi"
+    
+    # Storage
+    requests.storage: "200Gi"
+    persistentvolumeclaims: "10"
+    
+    # Object counts
+    pods: "100"
+    services: "20"
+    secrets: "30"
+    configmaps: "30"
+    replicationcontrollers: "20"
+    services.loadbalancers: "2"
+    services.nodeports: "5"
+
+---
+# Limit Range for default container limits
+
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: miniquera-limits
+  namespace: miniquera
+  labels:
+    app: miniquera
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: "500m"
+        memory: "512Mi"
+      defaultRequest:
+        cpu: "100m"
+        memory: "128Mi"
+      max:
+        cpu: "4"
+        memory: "8Gi"
+      min:
+        cpu: "50m"
+        memory: "64Mi"
+      maxLimitRequestRatio:
+        cpu: "10"
+        memory: "5"
+    
+    - type: PersistentVolumeClaim
+      max:
+        storage: "50Gi"
+      min:
+        storage: "1Gi"

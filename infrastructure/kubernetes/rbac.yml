@@ -1,0 +1,125 @@
+---
+# Service Account for mini-quera
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: miniquera-service-account
+  namespace: miniquera
+  labels:
+    app: miniquera
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/miniquera-eks-role
+    description: "Service account for mini-quera pods"
+---
+# Role for basic pod operations
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: miniquera-role
+  namespace: miniquera
+  labels:
+    app: miniquera
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "configmaps", "secrets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+
+---
+# RoleBinding
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: miniquera-rolebinding
+  namespace: miniquera
+  labels:
+    app: miniquera
+subjects:
+  - kind: ServiceAccount
+    name: miniquera-service-account
+    namespace: miniquera
+roleRef:
+  kind: Role
+  name: miniquera-role
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# ClusterRole for EKS integration (optional)
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: miniquera-cluster-role
+  labels:
+    app: miniquera
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "namespaces"]
+    verbs: ["get", "list", "watch"]
+
+---
+# ClusterRoleBinding
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: miniquera-cluster-rolebinding
+  labels:
+    app: miniquera
+subjects:
+  - kind: ServiceAccount
+    name: miniquera-service-account
+    namespace: miniquera
+roleRef:
+  kind: ClusterRole
+  name: miniquera-cluster-role
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Pod Security Policy (for older Kubernetes versions)
+# For Kubernetes 1.25+, use Pod Security Admission instead
+
+# apiVersion: policy/v1beta1
+# kind: PodSecurityPolicy
+# metadata:
+#   name: miniquera-psp
+#   annotations:
+#     seccomp.security.alpha.kubernetes.io/allowedProfiles: 'runtime/default'
+# spec:
+#   privileged: false
+#   allowPrivilegeEscalation: false
+#   requiredDropCapabilities:
+#     - ALL
+#   volumes:
+#     - 'configMap'
+#     - 'emptyDir'
+#     - 'projected'
+#     - 'secret'
+#     - 'downwardAPI'
+#     - 'persistentVolumeClaim'
+#   hostNetwork: false
+#   hostIPC: false
+#   hostPID: false
+#   runAsUser:
+#     rule: 'MustRunAsNonRoot'
+#   seLinux:
+#     rule: 'RunAsAny'
+#   supplementalGroups:
+#     rule: 'MustRunAs'
+#     ranges:
+#       - min: 1
+#         max: 65535
+#   fsGroup:
+#     rule: 'MustRunAs'
+#     ranges:
+#       - min: 1
+#         max: 65535
+#   readOnlyRootFilesystem: false

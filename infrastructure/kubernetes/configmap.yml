@@ -1,0 +1,161 @@
+---
+# ConfigMap for mini-quera application configuration
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: miniquera-config
+  namespace: miniquera
+  labels:
+    app: miniquera
+data:
+  # Django Settings
+  DJANGO_SETTINGS_MODULE: "mini_quera.settings"
+  DJANGO_ENV: "production"
+  DEBUG: "False"
+  ALLOWED_HOSTS: "*"
+  
+  # Database Configuration (PostgreSQL)
+  DATABASE_ENGINE: "django.db.backends.postgresql"
+  DATABASE_NAME: "miniquera"
+  DATABASE_HOST: "miniquera-db.rds.amazonaws.com"  # Replace with actual RDS endpoint
+  DATABASE_PORT: "5432"
+  
+  # Celery Configuration
+  CELERY_BROKER_URL: "amqp://rabbitmq:5672//"
+  CELERY_RESULT_BACKEND: "rpc://"
+  CELERY_TASK_SERIALIZER: "json"
+  CELERY_ACCEPT_CONTENT: "json"
+  CELERY_TIMEZONE: "UTC"
+  
+  # Application Settings
+  DEFAULT_FROM_EMAIL: "noreply@mini.quera.dwin.codes"
+  EMAIL_BACKEND: "django.core.mail.backends.smtp.EmailBackend"
+  EMAIL_HOST: "smtp.sendgrid.net"
+  EMAIL_PORT: "587"
+  EMAIL_USE_TLS: "True"
+  
+  # Time and Locale
+  LANGUAGE_CODE: "en-us"
+  TIME_ZONE: "UTC"
+  USE_I18N: "True"
+  USE_TZ: "True"
+  
+  # Static Files
+  STATIC_URL: "/static/"
+  STATIC_ROOT: "/app/staticfiles"
+  
+  # Media Files
+  MEDIA_URL: "/media/"
+  MEDIA_ROOT: "/app/media"
+  
+  # Security Settings
+  SECURE_BROWSER_XSS_FILTER: "True"
+  SECURE_CONTENT_TYPE_NOSNIFF: "True"
+  X_FRAME_OPTIONS: "DENY"
+  CSRF_COOKIE_SECURE: "True"
+  SESSION_COOKIE_SECURE: "True"
+  
+  # Logging Configuration
+  LOG_LEVEL: "INFO"
+  LOG_FORMAT: "json"
+  
+  # Feature Flags
+  ENABLE_PLAGIARISM_DETECTION: "True"
+  ENABLE_CONTESTS: "True"
+  ENABLE_LMS: "True"
+  
+  # Judge Settings
+  JUDGE_TIMEOUT: "30"
+  JUDGE_MEMORY_LIMIT: "256"
+  MAX_SUBMISSION_SIZE: "10485760"  # 10MB
+  
+  # Rate Limiting
+  API_RATE_LIMIT: "100/hour"
+  SUBMISSION_RATE_LIMIT: "20/hour"
+
+---
+# ConfigMap for Nginx configuration
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-config
+  namespace: miniquera
+  labels:
+    app: miniquera
+data:
+  nginx.conf: |
+    worker_processes auto;
+    error_log /var/log/nginx/error.log warn;
+    pid /tmp/nginx.pid;
+    
+    events {
+        worker_connections 1024;
+        use epoll;
+        multi_accept on;
+    }
+    
+    http {
+        include /etc/nginx/mime.types;
+        default_type application/octet-stream;
+        
+        log_format main '$remote_addr - $remote_user [$time_local] "$request" '
+                       '$status $body_bytes_sent "$http_referer" '
+                       '"$http_user_agent" "$http_x_forwarded_for"';
+        
+        access_log /var/log/nginx/access.log main;
+        
+        sendfile on;
+        tcp_nopush on;
+        tcp_nodelay on;
+        keepalive_timeout 65;
+        types_hash_max_size 2048;
+        client_max_body_size 20M;
+        
+        gzip on;
+        gzip_vary on;
+        gzip_proxied any;
+        gzip_comp_level 6;
+        gzip_types text/plain text/css text/xml application/json application/javascript 
+                   application/xml application/xml+rss text/javascript;
+        
+        server {
+            listen 8080;
+            server_name _;
+            
+            location /static/ {
+                alias /app/staticfiles/;
+                expires 30d;
+                add_header Cache-Control "public, immutable";
+            }
+            
+            location /media/ {
+                alias /app/media/;
+                expires 7d;
+            }
+            
+            location / {
+                proxy_pass http://localhost:8000;
+                proxy_set_header Host $host;
+                proxy_set_header X-Real-IP $remote_addr;
+                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $scheme;
+                proxy_connect_timeout 30s;
+                proxy_read_timeout 300s;
+                proxy_send_timeout 300s;
+            }
+            
+            location /health/ {
+                access_log off;
+                return 200 "healthy\n";
+                add_header Content-Type text/plain;
+            }
+            
+            location /ready/ {
+                access_log off;
+                return 200 "ready\n";
+                add_header Content-Type text/plain;
+            }
+        }
+    }

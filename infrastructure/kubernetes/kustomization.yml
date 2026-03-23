@@ -1,0 +1,56 @@
+---
+# Kustomization file for mini-quera
+# Use with: kubectl apply -k infrastructure/kubernetes/
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: miniquera
+
+resources:
+  - namespace.yml
+  - configmap.yml
+  - secret.yml
+  - rbac.yml
+  - app-deployment.yml
+  - celery-deployment.yml
+  - judge-worker-deployment.yml
+  - rabbitmq-deployment.yml
+  - services.yml
+  - ingress.yml
+  - certificate.yml
+  - hpa.yml
+  - pdb.yml
+  - network-policy.yml
+  - resource-quota.yml
+
+commonLabels:
+  app.kubernetes.io/name: miniquera
+  app.kubernetes.io/instance: miniquera
+  app.kubernetes.io/version: "1.0.0"
+  app.kubernetes.io/managed-by: kustomize
+
+# Patches for environment-specific configurations
+patchesStrategicMerge:
+  - patches/production-patch.yaml
+
+# ConfigMap generator (optional - for dynamic config)
+configMapGenerator:
+  - name: miniquera-env
+    envs:
+      - env/production.env
+
+# Secret generator (optional - requires kustomize-secret-generator plugin)
+# secretGenerator:
+#   - name: miniquera-db-credentials
+#     env: env/db-credentials.env
+#     type: Opaque
+
+# Images override
+images:
+  - name: miniquera-app
+    newName: <ECR_REPO_URL>/miniquera-app
+    newTag: latest
+  - name: miniquera-judge-worker
+    newName: <ECR_REPO_URL>/miniquera-judge-worker
+    newTag: latest
