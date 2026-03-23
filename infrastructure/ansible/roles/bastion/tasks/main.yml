@@ -1,0 +1,107 @@
+---
+# Bastion host configuration
+
+- name: Configure Bastion Host
+  hosts: bastion
+  become: true
+  gather_facts: true
+
+  vars:
+    bastion_users:
+      - name: admin
+        groups: wheel
+        shell: /bin/bash
+
+  tasks:
+    - name: Update system packages
+      ansible.builtin.yum:
+        name: '*'
+        state: latest
+        update_cache: true
+
+    - name: Install bastion-specific tools
+      ansible.builtin.yum:
+        name:
+          - mosh
+          - screen
+          - tmux
+          - rsync
+          - bind-utils
+        state: present
+
+    - name: Configure SSH hardening
+      ansible.builtin.template:
+        src: templates/sshd_config.j2
+        dest: /etc/ssh/sshd_config
+        owner: root
+        group: root
+        mode: '0600'
+        backup: true
+      notify: Restart SSH
+
+    - name: Configure fail2ban
+      ansible.builtin.yum:
+        name: fail2ban
+        state: present
+
+    - name: Configure fail2ban SSH jail
+      ansible.builtin.template:
+        src: templates/jail.local.j2
+        dest: /etc/fail2ban/jail.local
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Restart fail2ban
+
+    - name: Enable and start fail2ban
+      ansible.builtin.systemd:
+        name: fail2ban
+        enabled: true
+        state: started
+
+    - name: Configure bastion MOTD
+      ansible.builtin.template:
+        src: templates/motd.j2
+        dest: /etc/motd
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Create bastion users
+      ansible.builtin.user:
+        name: "{{ item.name }}"
+        groups: "{{ item.groups | default(omit) }}"
+        shell: "{{ item.shell | default('/bin/bash') }}"
+        create_home: true
+        state: present
+      loop: "{{ bastion_users }}"
+
+    - name: Configure CloudWatch agent for logging
+      ansible.builtin.yum:
+        name: amazon-cloudwatch-agent
+        state: present
+
+    - name: Configure CloudWatch agent
+      ansible.builtin.template:
+        src: templates/cloudwatch-config.json.j2
+        dest: /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Restart CloudWatch agent
+
+  handlers:
+    - name: Restart SSH
+      ansible.builtin.systemd:
+        name: sshd
+        state: restarted
+
+    - name: Restart fail2ban
+      ansible.builtin.systemd:
+        name: fail2ban
+        state: restarted
+
+    - name: Restart CloudWatch agent
+      ansible.builtin.systemd:
+        name: amazon-cloudwatch-agent
+        state: restarted

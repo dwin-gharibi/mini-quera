@@ -1,0 +1,89 @@
+---
+# Docker installation and configuration
+
+- name: Install Docker
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    docker_edition: 'ce'
+    docker_package: "docker-{{ docker_version }}"
+    docker_service_state: started
+    docker_service_enabled: true
+    docker_users:
+      - ec2-user
+      - deploy
+
+  tasks:
+    - name: Remove old Docker packages
+      ansible.builtin.yum:
+        name:
+          - docker
+          - docker-common
+          - docker-engine
+        state: absent
+
+    - name: Install yum-utils
+      ansible.builtin.yum:
+        name: yum-utils
+        state: present
+
+    - name: Add Docker repository
+      ansible.builtin.shell: |
+        yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
+      args:
+        creates: /etc/yum.repos.d/docker-ce.repo
+
+    - name: Install Docker CE
+      ansible.builtin.yum:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-compose-plugin
+        state: present
+        update_cache: true
+
+    - name: Create Docker configuration directory
+      ansible.builtin.file:
+        path: /etc/docker
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Configure Docker daemon
+      ansible.builtin.template:
+        src: templates/daemon.json.j2
+        dest: /etc/docker/daemon.json
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Restart Docker
+
+    - name: Enable and start Docker service
+      ansible.builtin.systemd:
+        name: docker
+        enabled: "{{ docker_service_enabled }}"
+        state: "{{ docker_service_state }}"
+
+    - name: Add users to Docker group
+      ansible.builtin.user:
+        name: "{{ item }}"
+        groups: docker
+        append: true
+      loop: "{{ docker_users }}"
+
+    - name: Install Docker Python SDK
+      ansible.builtin.pip:
+        name:
+          - docker
+          - docker-compose
+        state: present
+
+  handlers:
+    - name: Restart Docker
+      ansible.builtin.systemd:
+        name: docker
+        state: restarted

@@ -1,0 +1,120 @@
+---
+# Common role - Base configuration for all servers
+
+- name: Apply common configuration
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    timezone: UTC
+    ntp_servers:
+      - 0.pool.ntp.org
+      - 1.pool.ntp.org
+      - 2.pool.ntp.org
+      - 3.pool.ntp.org
+
+  tasks:
+    - name: Update system packages
+      ansible.builtin.yum:
+        name: '*'
+        state: latest
+        update_cache: true
+      when: ansible_os_family == "RedHat"
+
+    - name: Set timezone
+      ansible.builtin.timezone:
+        name: "{{ timezone }}"
+
+    - name: Install common utilities
+      ansible.builtin.yum:
+        name:
+          - vim
+          - curl
+          - wget
+          - git
+          - htop
+          - iotop
+          - net-tools
+          - telnet
+          - jq
+          - tree
+          - ncdu
+          - sysstat
+          - logrotate
+        state: present
+      when: ansible_os_family == "RedHat"
+
+    - name: Configure sysctl parameters
+      ansible.posix.sysctl:
+        name: "{{ item.name }}"
+        value: "{{ item.value }}"
+        sysctl_set: true
+        state: present
+        reload: true
+      loop:
+        - { name: 'vm.swappiness', value: '1' }
+        - { name: 'net.ipv4.ip_forward', value: '1' }
+        - { name: 'net.ipv4.conf.all.forwarding', value: '1' }
+        - { name: 'net.bridge.bridge-nf-call-iptables', value: '1' }
+        - { name: 'net.ipv4.tcp_max_syn_backlog', value: '4096' }
+        - { name: 'net.core.somaxconn', value: '65535' }
+
+    - name: Configure file descriptor limits
+      ansible.builtin.lineinfile:
+        path: /etc/security/limits.conf
+        line: "{{ item }}"
+        create: true
+      loop:
+        - '* soft nofile 65536'
+        - '* hard nofile 65536'
+        - '* soft nproc 65536'
+        - '* hard nproc 65536'
+
+    - name: Enable and start systemd services
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop:
+        - crond
+        - sshd
+
+    - name: Configure logrotate
+      ansible.builtin.template:
+        src: templates/logrotate.conf.j2
+        dest: /etc/logrotate.d/miniquera
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Create application directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: ec2-user
+        group: ec2-user
+        mode: '0755'
+      loop:
+        - /opt/miniquera
+        - /opt/miniquera/scripts
+        - /opt/miniquera/logs
+        - /opt/miniquera/backup
+        - /var/log/miniquera
+
+    - name: Create deploy user
+      ansible.builtin.user:
+        name: deploy
+        shell: /bin/bash
+        groups: wheel
+        append: true
+        create_home: true
+        state: present
+
+    - name: Configure sudo for deploy user
+      ansible.builtin.lineinfile:
+        path: /etc/sudoers.d/deploy
+        line: 'deploy ALL=(ALL) NOPASSWD: ALL'
+        create: true
+        mode: '0440'
+        validate: 'visudo -cf %s'

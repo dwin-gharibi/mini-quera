@@ -1,0 +1,46 @@
+---
+# Site Playbook - Main entry point for all provisioning
+
+- name: Provision Bastion Host
+  hosts: bastion
+  become: true
+  gather_facts: true
+  roles:
+    - role: bastion
+      tags: ['bastion', 'always']
+
+- name: Provision Management Server
+  hosts: management
+  become: true
+  gather_facts: true
+  roles:
+    - role: common
+      tags: ['common', 'always']
+    - role: docker
+      tags: ['docker']
+    - role: kubernetes
+      tags: ['kubernetes', 'k8s']
+    - role: terraform
+      tags: ['terraform']
+    - role: monitoring
+      tags: ['monitoring']
+
+- name: Configure EKS Worker Nodes (Pre-bootstrap)
+  hosts: eks_workers
+  become: true
+  gather_facts: true
+  roles:
+    - role: common
+      tags: ['common', 'always']
+    - role: docker
+      tags: ['docker']
+    - role: kubelet
+      tags: ['kubelet']
+
+- name: Deploy Application to Kubernetes
+  hosts: management
+  become: false
+  gather_facts: false
+  roles:
+    - role: k8s_deploy
+      tags: ['deploy', 'k8s']

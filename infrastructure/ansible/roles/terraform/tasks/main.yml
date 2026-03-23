@@ -1,0 +1,65 @@
+---
+# Terraform installation and configuration
+
+- name: Install Terraform
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    terraform_version: "1.6.0"
+
+  tasks:
+    - name: Install yum-utils
+      ansible.builtin.yum:
+        name: yum-utils
+        state: present
+
+    - name: Add HashiCorp repository
+      ansible.builtin.shell: |
+        yum-config-manager --add-repo https://rpm.releases.hashicorp.com/RHEL/hashicorp.repo
+      args:
+        creates: /etc/yum.repos.d/hashicorp.repo
+
+    - name: Install Terraform
+      ansible.builtin.yum:
+        name: "terraform-{{ terraform_version }}"
+        state: present
+        update_cache: true
+
+    - name: Create Terraform directory
+      ansible.builtin.file:
+        path: /opt/terraform
+        state: directory
+        owner: ec2-user
+        group: ec2-user
+        mode: '0755'
+
+    - name: Configure AWS CLI
+      ansible.builtin.template:
+        src: templates/aws_config.j2
+        dest: /home/ec2-user/.aws/config
+        owner: ec2-user
+        group: ec2-user
+        mode: '0644'
+      when: aws_access_key is defined and aws_secret_key is defined
+
+    - name: Configure AWS credentials
+      ansible.builtin.template:
+        src: templates/aws_credentials.j2
+        dest: /home/ec2-user/.aws/credentials
+        owner: ec2-user
+        group: ec2-user
+        mode: '0600'
+      when: aws_access_key is defined and aws_secret_key is defined
+
+    - name: Install Terraform documentation plugin
+      community.general.terraform:
+        project_path: /opt/terraform
+        command: init
+        plugins:
+          - hashicorp/aws
+          - hashicorp/kubernetes
+          - hashicorp/helm
+          - hashicorp/random
+      when: false  # Run manually when needed

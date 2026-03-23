@@ -1,0 +1,151 @@
+---
+# Monitoring stack installation
+
+- name: Install Monitoring Stack
+  hosts: management
+  become: false
+  gather_facts: false
+
+  vars:
+    monitoring_namespace: monitoring
+    prometheus_version: "2.47.0"
+    grafana_version: "10.1.0"
+
+  tasks:
+    - name: Create monitoring namespace
+      kubernetes.core.k8s:
+        state: present
+        kubeconfig: "{{ ansible_env.HOME }}/.kube/config"
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ monitoring_namespace }}"
+
+    - name: Add Prometheus Helm repository
+      kubernetes.core.helm_repository:
+        name: prometheus-community
+        repo_url: https://prometheus-community.github.io/helm-charts
+
+    - name: Install kube-prometheus-stack
+      kubernetes.core.helm:
+        name: kube-prometheus-stack
+        chart_ref: prometheus-community/kube-prometheus-stack
+        release_namespace: "{{ monitoring_namespace }}"
+        create_namespace: true
+        values:
+          prometheus:
+            prometheusSpec:
+              retention: 15d
+              resources:
+                requests:
+                  memory: 512Mi
+                  cpu: 250m
+                limits:
+                  memory: 2Gi
+                  cpu: 1000m
+              storageSpec:
+                volumeClaimTemplate:
+                  spec:
+                    accessModes: ["ReadWriteOnce"]
+                    resources:
+                      requests:
+                        storage: 50Gi
+          grafana:
+            enabled: true
+            adminPassword: "{{ grafana_admin_password | default('admin') }}"
+            persistence:
+              enabled: true
+              size: 10Gi
+            dashboardProviders:
+              dashboardproviders.yaml:
+                providers:
+                  - name: 'default'
+                    orgId: 1
+                    folder: ''
+                    type: file
+                    disableDeletion: false
+                    editable: true
+                    options:
+                      path: /var/lib/grafana/dashboards/default
+          alertmanager:
+            enabled: true
+            alertmanagerSpec:
+              storage:
+                volumeClaimTemplate:
+                  spec:
+                    accessModes: ["ReadWriteOnce"]
+                    resources:
+                      requests:
+                        storage: 10Gi
+
+    - name: Add EKS addon for Container Insights
+      community.aws.eks_addon:
+        name: amazon-cloudwatch-observability
+        cluster_name: "{{ eks_cluster_name }}"
+        resolve_conflicts: OVERWRITE
+        state: present
+      when: enable_container_insights | default(true)
+
+    - name: Create mini-quera ServiceMonitor
+      kubernetes.core.k8s:
+        state: present
+        kubeconfig: "{{ ansible_env.HOME }}/.kube/config"
+        namespace: miniquera
+        definition:
+          apiVersion: monitoring.coreos.com/v1
+          kind: ServiceMonitor
+          metadata:
+            name: miniquera-app
+            namespace: miniquera
+            labels:
+              release: kube-prometheus-stack
+          spec:
+            selector:
+              matchLabels:
+                app: miniquera-app
+            endpoints:
+              - port: http
+                interval: 30s
+                path: /metrics
+
+    - name: Create Grafana dashboard ConfigMap
+      kubernetes.core.k8s:
+        state: present
+        kubeconfig: "{{ ansible_env.HOME }}/.kube/config"
+        namespace: monitoring
+        definition:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: grafana-dashboards
+            namespace: monitoring
+            labels:
+              grafana_dashboard: "1"
+          data:
+            miniquera-dashboard.json: |
+              {
+                "dashboard": {
+                  "title": "mini-quera Overview",
+                  "panels": [
+                    {
+                      "title": "Request Rate",
+                      "type": "graph",
+                      "targets": [
+                        {
+                          "expr": "rate(http_requests_total{namespace='miniquera'}[5m])"
+                        }
+                      ]
+                    },
+                    {
+                      "title": "Error Rate",
+                      "type": "graph",
+                      "targets": [
+                        {
+                          "expr": "rate(http_requests_total{namespace='miniquera',status=~'5..'}[5m])"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }

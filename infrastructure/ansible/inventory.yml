@@ -1,0 +1,49 @@
+---
+# Ansible Inventory for mini-quera Infrastructure
+
+all:
+  children:
+    bastion:
+      hosts:
+        bastion-1:
+          ansible_host: "{{ bastion_public_ip }}"
+          ansible_user: ec2-user
+          ansible_ssh_private_key_file: "{{ bastion_key_path }}"
+
+    management:
+      hosts:
+        ansible-1:
+          ansible_host: "{{ management_public_ip }}"
+          ansible_user: ec2-user
+          ansible_ssh_private_key_file: "{{ management_key_path }}"
+      vars:
+        ansible_python_interpreter: /usr/bin/python3
+
+    eks_workers:
+      hosts:
+        # Populated dynamically by Terraform or AWS inventory plugin
+      vars:
+        ansible_user: ec2-user
+        ansible_python_interpreter: /usr/bin/python3
+
+    databases:
+      hosts:
+        # RDS endpoint - not directly accessible via SSH
+      vars:
+        db_engine: postgresql
+
+    cache:
+      hosts:
+        # ElastiCache endpoint - not directly accessible via SSH
+      vars:
+        cache_engine: redis
+
+  vars:
+    project_name: mini-quera
+    environment: "{{ env_name | default('dev') }}"
+    aws_region: us-east-1
+    python_version: "3.12"
+    docker_version: "24.0"
+    kubernetes_version: "1.28"
+    helm_version: "3.13"
+    kubectl_version: "1.28"

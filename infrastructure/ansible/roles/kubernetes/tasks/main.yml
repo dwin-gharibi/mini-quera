@@ -1,0 +1,85 @@
+---
+# Kubernetes tools installation (kubectl, helm, k9s)
+
+- name: Install Kubernetes CLI tools
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    kubectl_version: "1.28.0"
+    helm_version: "3.13.0"
+    k9s_version: "0.29.1"
+
+  tasks:
+    - name: Create Kubernetes directory
+      ansible.builtin.file:
+        path: /opt/kubernetes
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Download kubectl
+      ansible.builtin.get_url:
+        url: "https://dl.k8s.io/release/v{{ kubectl_version }}/bin/linux/amd64/kubectl"
+        dest: /usr/local/bin/kubectl
+        mode: '0755'
+        owner: root
+        group: root
+
+    - name: Download helm
+      ansible.builtin.unarchive:
+        src: "https://get.helm.sh/helm-v{{ helm_version }}-linux-amd64.tar.gz"
+        dest: /tmp
+        remote_src: true
+        creates: /usr/local/bin/helm
+
+    - name: Move helm binary
+      ansible.builtin.copy:
+        src: /tmp/linux-amd64/helm
+        dest: /usr/local/bin/helm
+        remote_src: true
+        mode: '0755'
+        owner: root
+        group: root
+
+    - name: Download k9s
+      ansible.builtin.get_url:
+        url: "https://github.com/derailed/k9s/releases/download/v{{ k9s_version }}/k9s_Linux_amd64.tar.gz"
+        dest: /tmp/k9s.tar.gz
+        mode: '0644'
+
+    - name: Extract k9s
+      ansible.builtin.unarchive:
+        src: /tmp/k9s.tar.gz
+        dest: /usr/local/bin
+        remote_src: true
+        creates: /usr/local/bin/k9s
+
+    - name: Create kubectl alias
+      ansible.builtin.lineinfile:
+        path: /etc/profile.d/kubernetes.sh
+        line: "{{ item }}"
+        create: true
+        mode: '0644'
+      loop:
+        - 'alias k=kubectl'
+        - 'complete -o default -F __start_kubectl k'
+
+    - name: Setup kubeconfig directory
+      ansible.builtin.file:
+        path: "{{ item }}/.kube"
+        state: directory
+        owner: ec2-user
+        group: ec2-user
+        mode: '0755'
+      loop:
+        - /home/ec2-user
+        - /home/deploy
+
+  handlers:
+    - name: Source kubernetes profile
+      ansible.builtin.shell: source /etc/profile.d/kubernetes.sh
+      args:
+        executable: /bin/bash
